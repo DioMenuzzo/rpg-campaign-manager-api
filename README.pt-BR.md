@@ -8,7 +8,7 @@ Backend para gerenciar campanhas de RPG de mesa (D&D 5e, Ordem Paranormal, 3D&T 
 
 Projeto com dois objetivos: ser uma ferramenta real de apoio ao mestre e servir de portfólio cobrindo a stack de vagas backend/cloud.
 
-**Stack:** Java 21 · Spring Boot 3.5 · Spring Data JPA · PostgreSQL 17 · Flyway · Spring Data MongoDB · MongoDB 8 · Bean Validation · springdoc-openapi · JUnit 5 + Mockito + Testcontainers · Docker · GitHub Actions · AWS (EC2, RDS, Systems Manager, IAM OIDC) · MongoDB Atlas · GHCR
+**Stack:** Java 21 · Spring Boot 3.5 · Spring Data JPA · PostgreSQL 17 · Flyway · Spring Data MongoDB · MongoDB 8 · Spring Security + JWT · Bean Validation · springdoc-openapi · JUnit 5 + Mockito + Testcontainers · Docker · GitHub Actions · AWS (EC2, RDS, Systems Manager, IAM OIDC) · MongoDB Atlas · GHCR
 
 ---
 
@@ -19,8 +19,12 @@ Projeto com dois objetivos: ser uma ferramenta real de apoio ao mestre e servir 
 | 1 | API REST (CRUD de Campanha, Personagem, NPC e Sessão) com Spring Boot + PostgreSQL via Docker | ✅ |
 | 2 | Fichas de personagem flexíveis em **MongoDB** (cada sistema tem estrutura diferente) | ✅ |
 | 3 | Deploy na **AWS**: Docker no EC2 + RDS PostgreSQL + MongoDB Atlas, com CI/CD automatizado (GitHub Actions → GHCR → SSM) | ✅ |
-| 4 | Notificação assíncrona de sessão agendada via fila (**RabbitMQ** ou **SQS**) | ⏳ |
-| 5 | Extras: Prometheus + Grafana, Nginx (load balancer), ELK, Kubernetes local (minikube) | ⏳ |
+| 4 | **Contas e permissões:** cadastro e login com JWT, papéis de mestre e jogador por campanha, códigos de convite | ✅ |
+| 5 | Inventário e habilidades com ações rápidas (usar item, gastar uso, descanso curto/longo) | ⏳ |
+| 6 | Web app pensado para celular (**React + TypeScript**, instalável como PWA) para os jogadores consultarem o personagem na mesa | ⏳ |
+| 7 | HTTPS com domínio (Nginx + Let's Encrypt) | ⏳ |
+| 8 | Notificação assíncrona de sessão agendada via fila (**RabbitMQ** ou **SQS**) | ⏳ |
+| 9 | Extras: rolagem de dados, controle de iniciativa, diário da campanha, imagens no S3, Prometheus + Grafana, ELK, minikube | ⏳ |
 
 ---
 
@@ -106,17 +110,44 @@ Os testes de integração usam **Testcontainers**: sobem PostgreSQL e MongoDB re
 
 ---
 
+## Contas e permissões
+
+Toda rota exige token, menos cadastro, login, health check e Swagger: `Authorization: Bearer <token>`. No Swagger, chame `/api/auth/login`, copie o `accessToken` e cole em **Authorize**.
+
+Os papéis são **por campanha**: quem cria a campanha é o mestre dela (`GM`), e quem entra pelo código de convite é jogador (`PLAYER`). A mesma pessoa pode mestrar uma mesa e jogar em outra.
+
+| Ação | Mestre | Jogador | Quem não participa |
+|---|---|---|---|
+| Ver campanha, personagens, fichas, NPCs e sessões | ✅ | ✅ | `404` |
+| Ver as notas secretas dos NPCs | ✅ | ocultas | `404` |
+| Editar campanha, NPCs e sessões; gerenciar convites | ✅ | `403` | `404` |
+| Criar personagem | ✅ | ✅ (já nasce do jogador) | `404` |
+| Editar ou excluir personagem e ficha | ✅ qualquer um | ✅ só os próprios | `404` |
+
+Quem não participa recebe `404` em vez de `403`, para ninguém descobrir campanhas dos outros testando ids. As senhas são guardadas como hash BCrypt; os tokens são JWT HS256 assinados com `RPG_JWT_SECRET` e valem 7 dias por padrão.
+
+No profile `dev`, o seed cria duas contas: `mestre@rpg.local` / `mestre123` (mestre das duas campanhas de exemplo) e `jogador@rpg.local` / `jogador123` (jogador em "A Maldição de Valdren", código de convite `VALDREN7`).
+
 ## Endpoints
 
 Todos os recursos filhos ficam aninhados na campanha, o que garante que um personagem/NPC/sessão só é acessível pela campanha a que pertence.
 
 | Método | Rota | Descrição |
 |---|---|---|
-| GET | `/api/campaigns?gameSystem=&status=&page=&size=&sort=` | Lista campanhas (filtros opcionais) |
-| POST | `/api/campaigns` | Cria campanha |
+| POST | `/api/auth/register` | Cria uma conta (devolve o token) |
+| POST | `/api/auth/login` | Faz login (devolve o token) |
+| GET | `/api/auth/me` | Usuário atual |
+| GET | `/api/me/characters` | Meus personagens em todas as campanhas |
+| POST | `/api/campaigns/join` | Entra numa campanha com o código de convite |
+| GET | `/api/campaigns/{id}/members` | Mestre e jogadores |
+| DELETE | `/api/campaigns/{id}/members/{userId}` | Remove um jogador (mestre) ou sai da campanha (o próprio jogador) |
+| POST / DELETE | `/api/campaigns/{id}/invite-code` | Gera um novo código de convite / desliga os convites (mestre) |
+| GET | `/api/campaigns?gameSystem=&status=&page=&size=&sort=` | Minhas campanhas, com meu papel em cada uma (filtros opcionais) |
+| POST | `/api/campaigns` | Cria campanha (quem cria vira o mestre) |
 | GET / PUT / DELETE | `/api/campaigns/{id}` | Busca / atualiza / remove (remoção em cascata) |
 | GET / POST | `/api/campaigns/{id}/characters` | Lista / cria personagens |
 | GET / PUT / DELETE | `/api/campaigns/{id}/characters/{characterId}` | |
+| PUT | `/api/campaigns/{id}/characters/{characterId}/owner` | Define o jogador dono do personagem (mestre) |
 | GET / PUT / DELETE | `/api/campaigns/{id}/characters/{characterId}/sheet` | Ficha do personagem (MongoDB), com valores calculados |
 | GET / POST | `/api/campaigns/{id}/npcs?attitude=` | Lista (filtro por atitude) / cria NPCs |
 | GET / PUT / DELETE | `/api/campaigns/{id}/npcs/{npcId}` | |
@@ -126,16 +157,20 @@ Todos os recursos filhos ficam aninhados na campanha, o que garante que um perso
 ### Exemplos
 
 ```bash
+# Fazer login e guardar o token
+TOKEN=$(curl -s -X POST localhost:8080/api/auth/login -H "Content-Type: application/json" \
+  -d '{"email":"mestre@rpg.local","password":"mestre123"}' | jq -r .accessToken)
+
 # Criar campanha
-curl -X POST localhost:8080/api/campaigns -H "Content-Type: application/json" \
+curl -X POST localhost:8080/api/campaigns -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"name":"Protocolo Silêncio","gameSystem":"ORDEM_PARANORMAL","gameMaster":"Mestre"}'
 
 # Adicionar NPC
-curl -X POST localhost:8080/api/campaigns/1/npcs -H "Content-Type: application/json" \
+curl -X POST localhost:8080/api/campaigns/1/npcs -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"name":"Dr. Halvorsen","role":"Informante","attitude":"NEUTRAL","secretNotes":"Trabalha para a seita"}'
 
 # Agendar sessão
-curl -X POST localhost:8080/api/campaigns/1/sessions -H "Content-Type: application/json" \
+curl -X POST localhost:8080/api/campaigns/1/sessions -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"sessionNumber":3,"title":"O arquivo perdido","scheduledAt":"2026-12-05T20:00:00-03:00"}'
 ```
 
@@ -181,7 +216,7 @@ A resposta devolve a ficha e um bloco `derived` com valores calculados (modifica
 }
 ```
 
-`404` para recurso inexistente (ou de outra campanha), `409` para conflitos (ex.: número de sessão repetido ou edição simultânea da ficha), `422` para regra de negócio violada (ex.: ficha de D&D numa campanha de Ordem Paranormal).
+`401` sem token válido, `403` quando o seu papel não permite a ação, `404` para recurso inexistente (ou de outra campanha, ou de campanha da qual você não participa), `409` para conflitos (ex.: número de sessão repetido ou edição simultânea da ficha), `422` para regra de negócio violada (ex.: ficha de D&D numa campanha de Ordem Paranormal).
 
 ---
 
@@ -189,6 +224,9 @@ A resposta devolve a ficha e um bloco `derived` com valores calculados (modifica
 
 ```
 src/main/java/com/rpgmanager
+├── auth/         Cadastro, login, emissão/validação de JWT, configuração do Spring Security
+├── user/         AppUser
+├── membership/   CampaignMember (GM/PLAYER), CampaignAccess (regras de permissão), convites
 ├── campaign/     Campaign, CampaignService, CampaignController, dto/
 ├── character/    PlayerCharacter (PC), ...
 ├── npc/          Npc, ...
@@ -203,17 +241,18 @@ src/main/java/com/rpgmanager
 - **Flyway como dono do schema** (`ddl-auto: validate`): mudanças no banco são versionadas e revisáveis. Dados de exemplo ficam numa migration repetível carregada só no profile `dev`.
 - **Cascata no banco** (`ON DELETE CASCADE`) em vez de coleções JPA na campanha: evita carregar listas inteiras na memória para remover uma campanha.
 - **`PlayerCharacter`** em vez de `Character`, para não colidir com `java.lang.Character`.
-- **Configuração por variáveis de ambiente** (`RPG_DB_URL`, `RPG_DB_USERNAME`, `RPG_DB_PASSWORD`, `RPG_MONGO_URI`, `RPG_PORT`), com prefixo `RPG_` para nunca colidir com variáveis que já existam na máquina, usadas sem alteração em produção (RDS + Atlas).
+- **Configuração por variáveis de ambiente** (`RPG_DB_URL`, `RPG_DB_USERNAME`, `RPG_DB_PASSWORD`, `RPG_MONGO_URI`, `RPG_JWT_SECRET`, `RPG_JWT_TTL`, `RPG_PORT`), com prefixo `RPG_` para nunca colidir com variáveis que já existam na máquina, usadas sem alteração em produção (RDS + Atlas).
+- **Autenticação sem estado com o resource server do próprio Spring:** a API emite e valida os próprios JWT HS256 (Nimbus), sem provedor de identidade externo e sem biblioteca extra de JWT. A aplicação se recusa a subir sem um segredo de pelo menos 32 bytes.
+- **Permissão fica no domínio, não em regras de URL:** o Spring Security só responde "quem é você?"; o `CampaignAccess` responde "o que você pode fazer nesta campanha?", porque a resposta depende do seu papel em cada campanha.
 - **Health probes do Actuator** (`/actuator/health/liveness` e `/readiness`) usados pelo `HEALTHCHECK` do Docker e pelo job de deploy para confirmar que a nova versão subiu.
 - **Persistência poliglota:** dados relacionais e fortemente ligados (campanhas, personagens, NPCs, sessões) ficam no PostgreSQL; fichas, cujo formato muda por sistema, ficam no MongoDB. Cada banco é usado onde seu modelo faz sentido.
 - **Um único contrato para API e armazenamento:** as fichas são records Java com Bean Validation, desserializados de forma polimórfica pelo Jackson a partir do campo `system`. O mesmo mapeamento converte para o documento do Mongo, então o banco não guarda nomes de classes Java e adicionar um campo à ficha não exige migration.
 - **Consistência entre bancos sem transação distribuída:** remover um personagem ou campanha publica um evento de domínio; um `@TransactionalEventListener(AFTER_COMMIT)` apaga as fichas no MongoDB só depois do commit no PostgreSQL. Se a limpeza falhar, sobra uma ficha órfã inofensiva (fichas sempre são acessadas por um personagem existente): é uma troca explícita por consistência eventual.
 - **Lock otimista** (`@Version`) nas fichas: duas edições simultâneas resultam em `409`, em vez de uma sobrescrever a outra em silêncio.
 - **Valores derivados são calculados, nunca salvos** (modificadores, bônus de proficiência, bônus de perícias), então nunca ficam desatualizados em relação à ficha.
-- **Sessões com `scheduledAt` em UTC** e índice `(status, scheduled_at)`: base para o job da etapa 4 que busca sessões próximas e publica na fila.
+- **Sessões com `scheduledAt` em UTC** e índice `(status, scheduled_at)`: base para o job de notificações que busca sessões próximas e publica na fila.
 
 ### Ganchos para as próximas etapas
 
-- **Autenticação:** Spring Security com JWT antes de divulgar a URL pública.
 - **Novos sistemas (ex.: 3DeT Victory):** um novo record implementando `CharacterSheetData`, registrado em `@JsonSubTypes`, e um valor novo em `GameSystem` (com migration do Flyway para a constraint).
-- **Etapa 4 (fila):** `GameSessionService.create/update` publica um evento `SessionScheduled` quando a sessão está `SCHEDULED`; um consumidor envia a notificação.
+- **Notificações (fila):** `GameSessionService.create/update` publica um evento `SessionScheduled` quando a sessão está `SCHEDULED`; um consumidor envia a notificação.

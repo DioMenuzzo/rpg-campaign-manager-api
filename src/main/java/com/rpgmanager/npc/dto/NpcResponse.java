@@ -5,6 +5,7 @@ import com.rpgmanager.npc.NpcAttitude;
 
 import java.time.Instant;
 
+/** {@code secretNotes} só vem preenchido para o mestre. */
 public record NpcResponse(
         Long id,
         Long campaignId,
@@ -18,7 +19,7 @@ public record NpcResponse(
         Instant createdAt,
         Instant updatedAt
 ) {
-    public static NpcResponse from(Npc npc) {
+    public static NpcResponse from(Npc npc, boolean includeSecrets) {
         return new NpcResponse(
                 npc.getId(),
                 npc.getCampaign().getId(),
@@ -28,7 +29,7 @@ public record NpcResponse(
                 npc.getAttitude(),
                 npc.isAlive(),
                 npc.getDescription(),
-                npc.getSecretNotes(),
+                includeSecrets ? npc.getSecretNotes() : null,
                 npc.getCreatedAt(),
                 npc.getUpdatedAt());
     }

@@ -28,6 +28,10 @@ public class Campaign extends BaseEntity {
     @Column(columnDefinition = "text")
     private String description;
 
+    /** Código para jogadores entrarem na campanha; nulo quando os convites estão desligados. */
+    @Column(name = "invite_code", length = 12, unique = true)
+    private String inviteCode;
+
     protected Campaign() {
         // exigido pelo JPA
     }
@@ -50,6 +54,10 @@ public class Campaign extends BaseEntity {
         this.description = description;
     }
 
+    public void changeInviteCode(String inviteCode) {
+        this.inviteCode = inviteCode;
+    }
+
     public String getName() {
         return name;
     }
@@ -68,5 +76,9 @@ public class Campaign extends BaseEntity {
 
     public String getDescription() {
         return description;
+    }
+
+    public String getInviteCode() {
+        return inviteCode;
     }
 }

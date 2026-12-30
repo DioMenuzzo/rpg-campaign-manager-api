@@ -33,7 +33,7 @@ public class CharacterSheetController {
 
     @PutMapping
     @Operation(summary = "Cria ou substitui a ficha. O campo 'system' deve ser o mesmo da campanha "
-            + "(DND_5E, ORDEM_PARANORMAL ou OTHER)")
+            + "(DND_5E, ORDEM_PARANORMAL, TRES_D_T_ALPHA ou OTHER). Mestre ou dono do personagem")
     public SheetResponse save(@PathVariable Long campaignId, @PathVariable Long characterId,
                               @Valid @RequestBody CharacterSheetData sheet) {
         return service.save(campaignId, characterId, sheet);

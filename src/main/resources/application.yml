@@ -31,6 +31,13 @@ spring:
   jackson:
     default-property-inclusion: non_null
 
+# Tokens de login. Em produção, RPG_JWT_SECRET é OBRIGATÓRIO (a aplicação não sobe sem ele).
+rpg:
+  security:
+    jwt:
+      secret: ${RPG_JWT_SECRET:}
+      ttl: ${RPG_JWT_TTL:7d}      # validade do token: depois disso, o usuário faz login de novo
+
 server:
   port: ${RPG_PORT:8080}
   shutdown: graceful

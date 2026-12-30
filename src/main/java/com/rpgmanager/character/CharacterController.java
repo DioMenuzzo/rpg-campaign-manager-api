@@ -2,6 +2,7 @@ package com.rpgmanager.character;
 
 import com.rpgmanager.character.dto.CharacterRequest;
 import com.rpgmanager.character.dto.CharacterResponse;
+import com.rpgmanager.character.dto.OwnerRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -46,7 +47,7 @@ public class CharacterController {
     }
 
     @PostMapping
-    @Operation(summary = "Cria um personagem na campanha")
+    @Operation(summary = "Cria um personagem. Se quem cria é jogador, o personagem já nasce dele")
     public ResponseEntity<CharacterResponse> create(@PathVariable Long campaignId,
                                                     @Valid @RequestBody CharacterRequest request) {
         CharacterResponse created = service.create(campaignId, request);
@@ -56,14 +57,21 @@ public class CharacterController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Atualiza um personagem")
+    @Operation(summary = "Atualiza um personagem (mestre ou dono)")
     public CharacterResponse update(@PathVariable Long campaignId, @PathVariable Long id,
                                     @Valid @RequestBody CharacterRequest request) {
         return service.update(campaignId, id, request);
     }
 
+    @PutMapping("/{id}/owner")
+    @Operation(summary = "Define o jogador dono do personagem (só o mestre). userId nulo deixa sem dono")
+    public CharacterResponse changeOwner(@PathVariable Long campaignId, @PathVariable Long id,
+                                         @RequestBody OwnerRequest request) {
+        return service.changeOwner(campaignId, id, request.userId());
+    }
+
     @DeleteMapping("/{id}")
-    @Operation(summary = "Remove um personagem")
+    @Operation(summary = "Remove um personagem (mestre ou dono)")
     public ResponseEntity<Void> delete(@PathVariable Long campaignId, @PathVariable Long id) {
         service.delete(campaignId, id);
         return ResponseEntity.noContent().build();

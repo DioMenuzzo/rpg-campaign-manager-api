@@ -42,6 +42,7 @@ services:
       RPG_DB_USERNAME: rpg
       RPG_DB_PASSWORD: rpg
       RPG_MONGO_URI: mongodb://mongo:27017/rpgmanager
+      RPG_JWT_SECRET: ${RPG_JWT_SECRET:-dev-only-secret-nao-use-em-producao-0123456789}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
     ports:
       - "8080:8080"
