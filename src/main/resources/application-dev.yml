@@ -12,3 +12,9 @@ logging:
   level:
     com.rpgmanager: DEBUG
     org.hibernate.SQL: DEBUG
+
+# Segredo fixo SÓ para desenvolvimento local. Produção usa RPG_JWT_SECRET.
+rpg:
+  security:
+    jwt:
+      secret: ${RPG_JWT_SECRET:dev-only-secret-nao-use-em-producao-0123456789}

@@ -14,7 +14,8 @@ import java.util.Map;
 
 /**
  * Fichas ficam no MongoDB; o personagem e a campanha, no PostgreSQL. Toda operação começa validando
- * no PostgreSQL que o personagem existe e pertence à campanha (404 caso contrário).
+ * no PostgreSQL que o personagem existe, pertence à campanha (404 caso contrário) e que o usuário pode
+ * ver a ficha (qualquer participante) ou alterá-la (mestre ou dono do personagem, 403 caso contrário).
  */
 @Service
 public class CharacterSheetService {
@@ -34,13 +35,13 @@ public class CharacterSheetService {
     }
 
     public SheetResponse get(Long campaignId, Long characterId) {
-        characterService.gameSystemOf(campaignId, characterId);
+        characterService.gameSystemForReading(campaignId, characterId);
         return toResponse(findSheet(characterId));
     }
 
     /** Cria ou substitui a ficha do personagem (PUT idempotente). */
     public SheetResponse save(Long campaignId, Long characterId, CharacterSheetData data) {
-        GameSystem campaignSystem = characterService.gameSystemOf(campaignId, characterId);
+        GameSystem campaignSystem = characterService.gameSystemForEditing(campaignId, characterId);
         if (data.system() != campaignSystem) {
             throw new BusinessRuleException("A campanha usa o sistema %s, mas a ficha enviada é do sistema %s"
                     .formatted(campaignSystem, data.system()));
@@ -55,7 +56,7 @@ public class CharacterSheetService {
     }
 
     public void delete(Long campaignId, Long characterId) {
-        characterService.gameSystemOf(campaignId, characterId);
+        characterService.gameSystemForEditing(campaignId, characterId);
         repository.delete(findSheet(characterId));
     }
 

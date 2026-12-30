@@ -2,6 +2,7 @@ package com.rpgmanager.sheet;
 
 import com.jayway.jsonpath.JsonPath;
 import com.rpgmanager.support.IntegrationTestBase;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -48,12 +49,19 @@ class CharacterSheetApiIntegrationTest extends IntegrationTestBase {
     @Autowired
     private CharacterSheetRepository sheetRepository;
 
+    private TestUser gm;
+
+    @BeforeEach
+    void createGameMaster() throws Exception {
+        gm = registerUser("Mestre");
+    }
+
     @Test
     void savesDndSheetAndReturnsDerivedValues() throws Exception {
         long campaignId = createCampaign("DND_5E");
         long characterId = createCharacter(campaignId);
 
-        mockMvc.perform(put(sheetUrl(campaignId, characterId))
+        mockMvc.perform(put(sheetUrl(campaignId, characterId)).with(as(gm))
                         .contentType(MediaType.APPLICATION_JSON).content(DND_SHEET))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.system").value("DND_5E"))
@@ -66,13 +74,13 @@ class CharacterSheetApiIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.version").value(0));
 
         // Ler de volta: o documento salvo no Mongo é convertido de novo no tipo certo
-        mockMvc.perform(get(sheetUrl(campaignId, characterId)))
+        mockMvc.perform(get(sheetUrl(campaignId, characterId)).with(as(gm)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sheet.hitPoints.current").value(20))
                 .andExpect(jsonPath("$.sheet.inventory[0].name").value("Adaga"));
 
         // Substituir incrementa a versão
-        mockMvc.perform(put(sheetUrl(campaignId, characterId))
+        mockMvc.perform(put(sheetUrl(campaignId, characterId)).with(as(gm))
                         .contentType(MediaType.APPLICATION_JSON).content(DND_SHEET))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1));
@@ -83,7 +91,7 @@ class CharacterSheetApiIntegrationTest extends IntegrationTestBase {
         long campaignId = createCampaign("ORDEM_PARANORMAL");
         long characterId = createCharacter(campaignId);
 
-        mockMvc.perform(put(sheetUrl(campaignId, characterId))
+        mockMvc.perform(put(sheetUrl(campaignId, characterId)).with(as(gm))
                         .contentType(MediaType.APPLICATION_JSON).content(ORDEM_SHEET))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sheet.characterClass").value("OCULTISTA"))
@@ -97,7 +105,7 @@ class CharacterSheetApiIntegrationTest extends IntegrationTestBase {
         long campaignId = createCampaign("TRES_D_T_ALPHA");
         long characterId = createCharacter(campaignId);
 
-        mockMvc.perform(put(sheetUrl(campaignId, characterId))
+        mockMvc.perform(put(sheetUrl(campaignId, characterId)).with(as(gm))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -126,7 +134,7 @@ class CharacterSheetApiIntegrationTest extends IntegrationTestBase {
         long campaignId = createCampaign("DND_5E");
         long characterId = createCharacter(campaignId);
 
-        mockMvc.perform(put(sheetUrl(campaignId, characterId))
+        mockMvc.perform(put(sheetUrl(campaignId, characterId)).with(as(gm))
                         .contentType(MediaType.APPLICATION_JSON).content(ORDEM_SHEET))
                 .andExpect(status().isUnprocessableEntity());
     }
@@ -138,7 +146,7 @@ class CharacterSheetApiIntegrationTest extends IntegrationTestBase {
         String invalid = DND_SHEET.replace("\"strength\": 8", "\"strength\": 42")
                 .replace("\"current\": 20", "\"current\": 50");
 
-        mockMvc.perform(put(sheetUrl(campaignId, characterId))
+        mockMvc.perform(put(sheetUrl(campaignId, characterId)).with(as(gm))
                         .contentType(MediaType.APPLICATION_JSON).content(invalid))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors['abilities.strength']").exists())
@@ -150,7 +158,7 @@ class CharacterSheetApiIntegrationTest extends IntegrationTestBase {
         long campaignId = createCampaign("DND_5E");
         long characterId = createCharacter(campaignId);
 
-        mockMvc.perform(get(sheetUrl(campaignId, characterId)))
+        mockMvc.perform(get(sheetUrl(campaignId, characterId)).with(as(gm)))
                 .andExpect(status().isNotFound());
     }
 
@@ -158,12 +166,12 @@ class CharacterSheetApiIntegrationTest extends IntegrationTestBase {
     void deletingCharacterRemovesItsSheetFromMongo() throws Exception {
         long campaignId = createCampaign("DND_5E");
         long characterId = createCharacter(campaignId);
-        mockMvc.perform(put(sheetUrl(campaignId, characterId))
+        mockMvc.perform(put(sheetUrl(campaignId, characterId)).with(as(gm))
                         .contentType(MediaType.APPLICATION_JSON).content(DND_SHEET))
                 .andExpect(status().isOk());
         assertThat(sheetRepository.findByCharacterId(characterId)).isPresent();
 
-        mockMvc.perform(delete("/api/campaigns/{cid}/characters/{id}", campaignId, characterId))
+        mockMvc.perform(delete("/api/campaigns/{cid}/characters/{id}", campaignId, characterId).with(as(gm)))
                 .andExpect(status().isNoContent());
 
         assertThat(sheetRepository.findByCharacterId(characterId)).isEmpty();
@@ -174,7 +182,7 @@ class CharacterSheetApiIntegrationTest extends IntegrationTestBase {
     }
 
     private long createCampaign(String gameSystem) throws Exception {
-        String body = mockMvc.perform(post("/api/campaigns")
+        String body = mockMvc.perform(post("/api/campaigns").with(as(gm))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name": "Campanha de fichas", "gameSystem": "%s"}
@@ -185,7 +193,7 @@ class CharacterSheetApiIntegrationTest extends IntegrationTestBase {
     }
 
     private long createCharacter(long campaignId) throws Exception {
-        String body = mockMvc.perform(post("/api/campaigns/{cid}/characters", campaignId)
+        String body = mockMvc.perform(post("/api/campaigns/{cid}/characters", campaignId).with(as(gm))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name": "Personagem de teste"}
